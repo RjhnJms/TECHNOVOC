@@ -83,7 +83,7 @@ export default function AssessmentIntro({
               "Placement: after all students finish, you are placed in your highest preferred choice that you passed (higher scores get priority when slots are limited)",
               "If you do not pass any preferred course, you will be placed by the school from your top 3 recommended courses",
               "Fairness: placement is done only after the exam period, so taking the exam earlier or later does not affect your placement",
-              "Time Limit: 60 minutes — the assessment auto-submits when time runs out",
+              "Time Limit: No time limit — take as long as you need",
               "Skips: You may skip up to 5 questions (skipped questions count as incorrect)",
               "Question Types: Pre-skilled and Aptitude",
             ].map((item, i) => (
@@ -173,7 +173,7 @@ export default function AssessmentIntro({
               "Choose the best answer from the options provided",
               "You can navigate between questions using Previous/Next or the question grid",
               "Use Skip Question only when needed — you have a maximum of 5 skips",
-              "Watch the timer in the header; unanswered questions are scored as incorrect",
+              "There is no time limit — take your time and answer carefully",
               "Select your 3 preferred courses before starting (if you have not already)",
               "You will receive top 3 course recommendations based on your assessment score",
               ...(requireLabCode ? ["A laboratory batch access code is required before you can start"] : []),

@@ -1,0 +1,124 @@
+================================================================================
+  TECHNO-VOC: TECHNICAL-VOCATIONAL COURSE ASSESSMENT & RANKING SYSTEM
+  SYSTEM FEATURES & FUNCTIONS COMPENDIUM FOR INSTRUMENT VALIDATION FORM
+================================================================================
+
+PROJECT TITLE: TECHNO-VOC: Technical-Vocational Course Assessment and Ranking System
+TARGET INSTITUTION: Northern Antique Vocational School (NAVS) - TVE Department
+PURPOSE OF THIS DOCUMENT: Reference specifications for Panel Experts, Evaluators, 
+and Validators constructing the System Validation Instrument (ISO/IEC 25010 Quality Model Standards).
+
+--------------------------------------------------------------------------------
+1. FUNCTIONAL SUITABILITY & SYSTEM MODULE SPECIFICATIONS
+--------------------------------------------------------------------------------
+
+1.1 STUDENT AUTHENTICATION & PROFILE REGISTRATION MODULE
+- Feature: Learner Reference Number (LRN) Authentication
+  * Uses 12-digit LRN as the unique primary student credential (no password required).
+  * Enforces numeric input validation (max 12 digits) and character sanitization for names.
+  * Real-time duplicate LRN checking against Supabase backend to prevent multi-account creation.
+  * Captures student full name and academic school year (2023 onwards).
+  * Auto-login capability upon successful registration with modal feedback confirmation.
+
+1.2 COURSE PREFERENCE SELECTION MODULE
+- Feature: Priority Choice Selection
+  * Mandates student selection of exactly three (3) preferred Technical-Vocational strands in order of priority (1st Choice, 2nd Choice, 3rd Choice).
+  * Real-time data sync with Supabase `student_course_preferences` table.
+  * Local state caching (`localStorage`) to preserve student choices during network instability.
+  * Pre-assessment edit capability allowing students to update choices prior to starting the exam.
+
+1.3 ASSESSMENT ORIENTATION & LABORATORY ACCESS GATEWAY
+- Feature: Exam Portal Rules & Security Verification
+  * Comprehensive exam rules board: 60-minute duration, 6/10 passing score per strand, 5-skip limit, anti-cheat mechanisms.
+  * Laboratory Access Code Verification Gate: Admin-configurable batch code requirement. Students must verify an active lab code to unlock the assessment.
+  * One-attempt restriction safeguard preventing repeat exam entries for already-submitted LRNs.
+
+1.4 AUTOMATED ASSESSMENT ENGINE & ANTI-CHEATING SYSTEM
+- Feature: Dynamic Randomized Examination Delivery
+  * Multi-strand question delivery covering 11 TVE courses (Automotive, Agriculture, Beauty Care, Carpentry, Dressmaking, Drafting, Electricity, Electronics, Food Tech, ICT, SMAW).
+  * Anti-Cheating Question Pool Sampling: Randomly draws 10 questions per track from a 20-question item bank pool.
+  * Option Shuffling: Randomizes multiple-choice options (A, B, C, D) uniquely for every examinee per question.
+  * Real-time 60-minute countdown timer with automatic force-submission upon zero timer.
+  * Question Grid Navigation: Interactive visual grid tracking Answered, Unanswered, and Skipped questions.
+  * Skip Control: Enforces a hard limit of maximum 5 question skips per test session.
+  * Auto-save recovery engine backing up test state to `localStorage` every 800ms.
+
+1.5 PLACEMENT, RECOMMENDATION & RANKING ALGORITHM MODULE
+- Feature: Automated Course Placement & Tiered Recommendations
+  * 60% Passing Threshold (6 out of 10 score per strand).
+  * Priority Preferred Placement: If student passes all 3 preferred strands (>=6/10), algorithm places student in top preference by score and choice order.
+  * Fallback Recommendation Engine: If student fails preferred choices (<6/10), system evaluates all non-preferred strands and recommends top 3 highest-scoring qualified courses.
+  * Automated Status Allocation: Categorizes examinees into "Assigned" (within slot capacity), "Waitlist" (capacity full), or "Placement Pending".
+
+1.6 ADMINISTRATIVE OVERVIEW & REAL-TIME ANALYTICS DASHBOARD
+- Feature: Executive Management Analytics
+  * Real-time KPI tiles: Total Registered Students, Assessed Students, Qualified Count, Waitlisted Count, Available Slots, and Lab Code Examinee counts.
+  * Per-strand breakdown table: Tracks total assessments, enrolled students, waitlisted applicants, and passing rates (%).
+  * School Year dynamic filtering updating all stats according to selected academic year.
+
+1.7 COURSE MANAGEMENT & QUESTION BANK MANAGEMENT
+- Feature: Item Bank & Capacity Administration
+  * Quota setting: Define maximum student intake limits per strand (e.g., 70 slots per course).
+  * Question bank authoring: Insert, view, edit, and delete exam questions per course strand.
+  * Item tagging: Categorizes questions into Pre-skilled or Aptitude domains.
+  * Bank readiness tracker: Visual status indicators ("Pool Ready" vs "Needs Questions") based on 20-item pool requirement.
+
+1.8 STUDENT RECORDS MANAGEMENT & PLACEMENT OVERRIDE MODULE
+- Feature: Master Student Directory & Manual Administrative Placement
+  * Search engine filtering applicants by Name, LRN, Course Track, or Unassigned Status.
+  * Sorting options: Newest, Oldest, Name (A-Z/Z-A), Track (A-Z).
+  * Student Detail Modal: Full profile inspection showing all course scores, choice list, timestamp, and placement status.
+  * Admin Manual Override: Allows administrators to manually assign/reassign students to specific TVE courses.
+  * Record deletion with multi-table cascading cleanup confirmation.
+
+1.9 REPORTS & OFFICIAL ROSTER EXPORT ENGINE
+- Feature: Data Export & Report Generation
+  * Live slot monitor: Tracks Capacity, Enrolled, and Open Slots per strand.
+  * Enrolled student roster viewer: Modal displaying official list of "Included" students per track.
+  * Individual track CSV export: Single-click export of enrolled student lists per course.
+  * Master multi-track CSV export: Exports complete institutional enrollment roster grouped by course and rank.
+  * Printable PDF/Print engine for official document generation (`printResults.ts`).
+
+1.10 LABORATORY SECURITY & ACCESS CONTROL MODULE
+- Feature: Batch Access Code Generator & Live Examl Lab Monitoring
+  * Laboratory access requirement master toggle switch.
+  * Batch access code generator: Generates 8-character alphanumeric batch access codes with custom student usage limits (e.g., 20 students per code).
+  * Bulk code generation (up to 20 codes simultaneously) with instant copy-to-clipboard function.
+  * Real-time Laboratory Activity Monitor: Live tracking of students currently taking the exam in the computer laboratory, with "In Lab" vs "Submitted" status indicators.
+
+
+--------------------------------------------------------------------------------
+2. EVALUATION CRITERIA MATRIX (FOR INSTRUMENT VALIDATION FORM)
+--------------------------------------------------------------------------------
+
+Validators may categorize the above features into the standard ISO/IEC 25010 Quality Characteristics:
+
+1. FUNCTIONAL SUITABILITY
+   - Completeness of Student Registration, Preference Selection, Exam Delivery, Ranking, and Reporting.
+   - Accuracy of automated score computation and course placement recommendations.
+   - Appropriateness of administrative override and capacity controls.
+
+2. PERFORMANCE EFFICIENCY
+   - Speed of dynamic exam loading and instant automated grading.
+   - Low latency during real-time score analytics computation (`Promise.all()` parallel queries).
+   - Minimal resource consumption with slim local storage backups (800ms debounced saves).
+
+3. OPERATIONAL SECURITY
+   - Prevention of unauthorized administrative access via role guards (`RequireAdmin`).
+   - Anti-cheating measures: Question pool sampling, option shuffling, 5-skip limit, 60-min timer.
+   - Laboratory Batch Code access gate preventing off-site exam attempts.
+   - LRN uniqueness validation preventing multi-account creation.
+
+4. RELIABILITY & FAULT TOLERANCE
+   - State persistence and auto-recovery in `localStorage` preserving answers during unexpected power failure or connection drop.
+   - Input validation protecting against SQL injection, empty fields, or malformed data.
+   - Graceful handling of empty or loading states using Skeleton loader UI components.
+
+5. USABILITY & USER EXPERIENCE
+   - Intuitive responsive visual design (Lucide Icons, dynamic status badges, clean typography).
+   - Clear feedback modals (Registration success, Exam completion, Delete confirmation dialogs).
+   - Accessible navigation (Question grid navigator, step-by-step wizard flow).
+
+================================================================================
+  END OF INSTRUMENT VALIDATION SPECIFICATION COMPENDIUM
+================================================================================

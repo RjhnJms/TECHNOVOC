@@ -57,7 +57,6 @@ function getSavedPreferences(studentId: string): string[] | null {
   return null
 }
 
-export const ASSESSMENT_DURATION_MS = 60 * 60 * 1000
 export const MAX_SKIPS = 5
 
 function getSavedSession(studentId: string) {
@@ -95,9 +94,6 @@ export default function StudentDashboard({ studentId, studentName, onLogout }: P
     () => new Set(savedSession?.skippedQuestions ?? [])
   )
   const [skipsUsed, setSkipsUsed] = useState<number>(savedSession?.skipsUsed ?? 0)
-  const [assessmentEndTime, setAssessmentEndTime] = useState<number | null>(
-    savedSession?.assessmentEndTime ?? null
-  )
   const [loading, setLoading] = useState(true)
   const [alreadyTaken, setAlreadyTaken] = useState(false)
   const [requireLabCode, setRequireLabCode] = useState(false)
@@ -250,7 +246,6 @@ export default function StudentDashboard({ studentId, studentName, onLogout }: P
         answers,
         skippedQuestions: Array.from(skippedQuestions),
         skipsUsed,
-        assessmentEndTime,
         preferredCourseIds,
       }
       try {
@@ -263,14 +258,7 @@ export default function StudentDashboard({ studentId, studentName, onLogout }: P
     return () => {
       if (saveSessionTimerRef.current) clearTimeout(saveSessionTimerRef.current)
     }
-  }, [stage, questions, currentIndex, answers, skippedQuestions, skipsUsed, assessmentEndTime, preferredCourseIds, studentId])
-
-  // Restore timer for in-progress sessions saved before timer was added
-  useEffect(() => {
-    if (stage === "assessment" && questions.length > 0 && !assessmentEndTime) {
-      setAssessmentEndTime(Date.now() + ASSESSMENT_DURATION_MS)
-    }
-  }, [stage, questions.length, assessmentEndTime])
+  }, [stage, questions, currentIndex, answers, skippedQuestions, skipsUsed, preferredCourseIds, studentId])
 
   useEffect(() => {
     if (!loading && preferredCourseIds.length === 3 && stage === "preferences" && !savedSession) {
@@ -366,11 +354,9 @@ export default function StudentDashboard({ studentId, studentName, onLogout }: P
     })
 
     const shuffled = preparedQuestions
-    const endTime = Date.now() + ASSESSMENT_DURATION_MS
     setQuestions(shuffled)
     setSkippedQuestions(new Set())
     setSkipsUsed(0)
-    setAssessmentEndTime(endTime)
     autoSubmittedRef.current = false
     skipSessionSaveRef.current = false
     setStage("assessment")
@@ -381,7 +367,6 @@ export default function StudentDashboard({ studentId, studentName, onLogout }: P
       answers: {},
       skippedQuestions: [],
       skipsUsed: 0,
-      assessmentEndTime: endTime,
       preferredCourseIds,
     }))
   }
@@ -464,22 +449,6 @@ export default function StudentDashboard({ studentId, studentName, onLogout }: P
     }
   }, [studentId, questions, answers])
 
-  // Auto-submit once when the 60-minute timer expires
-  useEffect(() => {
-    if (stage !== "assessment" || !assessmentEndTime) return
-
-    const tick = () => {
-      if (Date.now() >= assessmentEndTime && !autoSubmittedRef.current) {
-        autoSubmittedRef.current = true
-        void handleSubmit(true)
-      }
-    }
-
-    tick()
-    const interval = setInterval(tick, 1000)
-    return () => clearInterval(interval)
-  }, [stage, assessmentEndTime, handleSubmit])
-
   const resetAssessment = () => {
     submittingRef.current = false
     autoSubmittedRef.current = false
@@ -491,7 +460,6 @@ export default function StudentDashboard({ studentId, studentName, onLogout }: P
     setQuestions([])
     setSkippedQuestions(new Set())
     setSkipsUsed(0)
-    setAssessmentEndTime(null)
     localStorage.removeItem(`assessment_state_${studentId}`) // Clear saved session state upon exit/reset
   }
 
@@ -548,7 +516,6 @@ export default function StudentDashboard({ studentId, studentName, onLogout }: P
             skippedQuestions={skippedQuestions}
             skipsUsed={skipsUsed}
             maxSkips={MAX_SKIPS}
-            assessmentEndTime={assessmentEndTime}
             submitting={submitting}
             onAnswer={handleAnswer}
             onSkip={handleSkip}

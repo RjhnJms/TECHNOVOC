@@ -2,6 +2,8 @@ import { useState, useEffect } from "react"
 import { supabase } from "../supabaseClient"
 import { getRankingStatusLabel, getRankingStatusStyle, QUESTIONS_PER_TRACK } from "../utils/trackRanking"
 import ConfirmDialog from "../components/ConfirmDialog"
+import Pagination from "../components/Pagination"
+import { paginateItems } from "../utils/pagination"
 
 interface Props {
   course: {
@@ -30,6 +32,8 @@ export default function CourseStudentsModal({ course, onClose }: Props) {
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState<"all" | "included" | "capacity_waitlist" | "waitlist" | "rejected">("all")
   const [search, setSearch] = useState("")
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(10)
   const [showExportConfirm, setShowExportConfirm] = useState(false)
 
   useEffect(() => {
@@ -137,14 +141,14 @@ export default function CourseStudentsModal({ course, onClose }: Props) {
             <input
               placeholder="Search by name or LRN..."
               value={search}
-              onChange={e => setSearch(e.target.value)}
+              onChange={e => { setSearch(e.target.value); setPage(1) }}
               style={{ flex: 1, minWidth: "200px", padding: "9px 14px", borderRadius: "8px", border: "1px solid #e5e7eb", fontSize: "14px", outline: "none" }}
             />
             <div style={{ display: "flex", gap: "4px", backgroundColor: "#f3f4f6", padding: "4px", borderRadius: "8px", flexWrap: "wrap" }}>
               {(["all", "included", "capacity_waitlist", "waitlist", "rejected"] as const).map(f => (
                 <button
                   key={f}
-                  onClick={() => setFilter(f)}
+                  onClick={() => { setFilter(f); setPage(1) }}
                   style={{
                     padding: "6px 14px", borderRadius: "6px", border: "none",
                     cursor: "pointer", fontWeight: "600", fontSize: "13px",
@@ -182,6 +186,7 @@ export default function CourseStudentsModal({ course, onClose }: Props) {
               <p style={{ color: "#9ca3af", margin: 0 }}>No students found.</p>
             </div>
           ) : (
+            <>
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "14px" }}>
               <thead>
                 <tr style={{ borderBottom: "2px solid #e5e7eb" }}>
@@ -191,7 +196,7 @@ export default function CourseStudentsModal({ course, onClose }: Props) {
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((s, i) => (
+                {paginateItems(filtered, page, pageSize).map((s, i) => (
                   <tr key={s.id} style={{ borderBottom: "1px solid #f3f4f6", backgroundColor: i % 2 === 0 ? "white" : "#f9fafb" }}>
                     <td style={{ padding: "10px 12px", fontWeight: "700" }}>
                       #{s.rank}
@@ -219,6 +224,15 @@ export default function CourseStudentsModal({ course, onClose }: Props) {
                 ))}
               </tbody>
             </table>
+            <Pagination
+              currentPage={page}
+              totalItems={filtered.length}
+              pageSize={pageSize}
+              onPageChange={setPage}
+              onPageSizeChange={size => { setPageSize(size); setPage(1) }}
+              itemLabel="students"
+            />
+            </>
           )}
         </div>
       </div>

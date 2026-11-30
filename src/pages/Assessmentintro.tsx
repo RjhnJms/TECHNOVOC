@@ -17,6 +17,8 @@ interface Props {
   labCodeVerified?: boolean
   labCodeError?: string | null
   verifyingLabCode?: boolean
+  studentSection?: string | null
+  studentType?: string | null
 }
 
 export default function AssessmentIntro({
@@ -29,6 +31,8 @@ export default function AssessmentIntro({
   labCodeVerified = false,
   labCodeError = null,
   verifyingLabCode = false,
+  studentSection = null,
+  studentType = null,
 }: Props) {
   const canStart =
     !loading &&
@@ -107,9 +111,15 @@ export default function AssessmentIntro({
 
           {requireLabCode && !alreadyTaken && (
             <div style={{ backgroundColor: "#f5f3ff", borderRadius: "12px", padding: "20px", marginBottom: "16px", border: "1px solid #ddd6fe" }}>
-              <p style={{ fontWeight: "700", color: "#5b21b6", margin: "0 0 8px", fontSize: "15px" }}>Laboratory Batch Code</p>
+              <p style={{ fontWeight: "700", color: "#5b21b6", margin: "0 0 8px", fontSize: "15px" }}>
+                Laboratory Batch Code{studentSection ? ` · Section ${studentSection}` : studentType && studentType !== "Regular" ? ` · ${studentType}` : ""}
+              </p>
               <p style={{ color: "#6d28d9", fontSize: "13px", margin: "0 0 14px", lineHeight: 1.5 }}>
-                Enter the batch code given to your group in the computer laboratory. The same code can be used by multiple students in your batch.
+                {studentSection
+                  ? `Enter the batch code issued for section ${studentSection} in the computer laboratory.`
+                  : studentType && studentType !== "Regular"
+                    ? `Enter the batch code issued for ${studentType} students in the computer laboratory.`
+                    : "Enter the batch code given to your section in the computer laboratory."}
               </p>
               <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
                 <input

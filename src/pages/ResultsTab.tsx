@@ -4,6 +4,8 @@ import { Search, Trash2, Eye } from "lucide-react"
 import StudentDetailModal from "./StudentDetailModal"
 import PlacementPanel from "../components/PlacementPanel"
 import ConfirmDialog from "../components/ConfirmDialog"
+import Pagination from "../components/Pagination"
+import { paginateItems } from "../utils/pagination"
 import { SkeletonTableRows } from "../components/Skeleton"
 import { getStartYear } from "../utils/schoolYear"
 import {
@@ -12,6 +14,7 @@ import {
   fetchSections,
   getStudentTypeBadgeStyle,
 } from "../utils/studentProfile"
+import { compareSections } from "../utils/examAccessCode"
 
 
 interface Student {
@@ -54,6 +57,8 @@ export default function ResultsTab({ schoolYearFilter, adminName }: Props) {
   const [sectionFilter, setSectionFilter] = useState("all")
   const [sectionOptions, setSectionOptions] = useState<string[]>(() => [...STUDENT_SECTIONS])
   const [sortBy, setSortBy] = useState("newest")
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(10)
   const [selectedStudent, setSelectedStudent] = useState<Student | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [confirmDialog, setConfirmDialog] = useState<{ type: "delete" | "export"; student?: Student } | null>(null)
@@ -286,6 +291,10 @@ export default function ResultsTab({ schoolYearFilter, adminName }: Props) {
             return a.full_name.localeCompare(b.full_name)
           case "name_desc":
             return b.full_name.localeCompare(a.full_name)
+          case "section_asc":
+            return compareSections(a.section, b.section, "asc") || a.full_name.localeCompare(b.full_name)
+          case "section_desc":
+            return compareSections(a.section, b.section, "desc") || a.full_name.localeCompare(b.full_name)
           case "course_asc":
             return placementA.localeCompare(placementB) || a.full_name.localeCompare(b.full_name)
           case "oldest":
@@ -359,13 +368,13 @@ export default function ResultsTab({ schoolYearFilter, adminName }: Props) {
             <input
               placeholder="Search by name, LRN, or section..."
               value={studentSearch}
-              onChange={e => setStudentSearch(e.target.value)}
+              onChange={e => { setStudentSearch(e.target.value); setPage(1) }}
               style={{ ...inputStyle, paddingLeft: "36px" }}
             />
           </div>
           <select
             value={studentTypeFilter}
-            onChange={e => setStudentTypeFilter(e.target.value)}
+            onChange={e => { setStudentTypeFilter(e.target.value); setPage(1) }}
             style={{ ...inputStyle, flex: "0 1 180px" }}
           >
             <option value="all">All student types</option>
@@ -375,7 +384,7 @@ export default function ResultsTab({ schoolYearFilter, adminName }: Props) {
           </select>
           <select
             value={sectionFilter}
-            onChange={e => setSectionFilter(e.target.value)}
+            onChange={e => { setSectionFilter(e.target.value); setPage(1) }}
             style={{ ...inputStyle, flex: "0 1 170px" }}
           >
             <option value="all">All sections</option>
@@ -386,7 +395,7 @@ export default function ResultsTab({ schoolYearFilter, adminName }: Props) {
           </select>
           <select
             value={courseFilter}
-            onChange={e => setCourseFilter(e.target.value)}
+            onChange={e => { setCourseFilter(e.target.value); setPage(1) }}
             style={{ ...inputStyle, flex: "0 1 220px" }}
           >
             <option value="all">All tracks</option>
@@ -398,13 +407,15 @@ export default function ResultsTab({ schoolYearFilter, adminName }: Props) {
 
           <select
             value={sortBy}
-            onChange={e => setSortBy(e.target.value)}
+            onChange={e => { setSortBy(e.target.value); setPage(1) }}
             style={{ ...inputStyle, flex: "0 1 180px" }}
           >
             <option value="newest">Newest first</option>
             <option value="oldest">Oldest first</option>
             <option value="name_asc">Name A-Z</option>
             <option value="name_desc">Name Z-A</option>
+            <option value="section_asc">Section A-Z</option>
+            <option value="section_desc">Section Z-A</option>
             <option value="course_asc">Track A-Z</option>
           </select>
         </div>
@@ -431,6 +442,7 @@ export default function ResultsTab({ schoolYearFilter, adminName }: Props) {
         ) : filteredStudents.length === 0 ? (
           <p style={{ textAlign: "center", color: "#9ca3af", padding: "24px 0" }}>No students found</p>
         ) : (
+          <>
           <div className="table-responsive">
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "14px" }}>
               <thead>
@@ -446,7 +458,7 @@ export default function ResultsTab({ schoolYearFilter, adminName }: Props) {
                 </tr>
               </thead>
               <tbody>
-                {filteredStudents.map((s, i) => (
+                {paginateItems(filteredStudents, page, pageSize).map((s, i) => (
                   <tr
                     key={s.id}
                     style={{
@@ -554,6 +566,15 @@ export default function ResultsTab({ schoolYearFilter, adminName }: Props) {
             </tbody>
           </table>
           </div>
+          <Pagination
+            currentPage={page}
+            totalItems={filteredStudents.length}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            onPageSizeChange={size => { setPageSize(size); setPage(1) }}
+            itemLabel="students"
+          />
+          </>
         )}
       </div>
 

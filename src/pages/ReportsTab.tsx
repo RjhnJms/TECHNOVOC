@@ -3,9 +3,12 @@ import { supabase } from "../supabaseClient"
 import { ArrowLeft, Award, Download, FileText, GraduationCap, RefreshCw, Search, SlidersHorizontal, Users, X, ChevronDown } from "lucide-react"
 import { CourseIcon } from "../utils/courseIcons"
 import { SkeletonTableRows } from "../components/Skeleton"
+import Pagination from "../components/Pagination"
+import { paginateItems } from "../utils/pagination"
 import { getStartYear } from "../utils/schoolYear"
 import { fetchAllRows } from "../utils/placement"
 import { STUDENT_SECTIONS, STUDENT_TYPES, fetchSections, getStudentTypeBadgeStyle, type SectionRow } from "../utils/studentProfile"
+import { compareSections, getStudentSectionGroup } from "../utils/examAccessCode"
 import { isPassingScore, QUESTIONS_PER_TRACK } from "../utils/trackRanking"
 
 
@@ -89,7 +92,14 @@ export default function ReportsTab({ schoolYearFilter }: Props) {
   const [sectionsUsingFallback, setSectionsUsingFallback] = useState(false)
   const [sectionGroupFilter, setSectionGroupFilter] = useState("all")
   const [sectionTrackFilter, setSectionTrackFilter] = useState("all")
+  const [sectionSortBy, setSectionSortBy] = useState<"score_desc" | "section_asc" | "section_desc" | "name_asc" | "name_desc">("score_desc")
   const [sectionSearch, setSectionSearch] = useState("")
+  const [sectionPage, setSectionPage] = useState(1)
+  const [sectionPageSize, setSectionPageSize] = useState(10)
+  const [courseSummaryPage, setCourseSummaryPage] = useState(1)
+  const [courseSummaryPageSize, setCourseSummaryPageSize] = useState(10)
+  const [rosterPage, setRosterPage] = useState(1)
+  const [rosterPageSize, setRosterPageSize] = useState(10)
   const [loading, setLoading] = useState(true)
   const [confirmDialog, setConfirmDialog] = useState<"track" | "all" | "section" | null>(null)
   const [exportTrackId, setExportTrackId] = useState("")
@@ -301,6 +311,15 @@ export default function ReportsTab({ schoolYearFilter }: Props) {
     })
 
     return [...matching].sort((a, b) => {
+      if (sectionSortBy === "section_asc" || sectionSortBy === "section_desc") {
+        const dir = sectionSortBy === "section_asc" ? "asc" : "desc"
+        const cmp = compareSections(getStudentSectionGroup(a), getStudentSectionGroup(b), dir)
+        if (cmp !== 0) return cmp
+        return a.full_name.localeCompare(b.full_name)
+      }
+      if (sectionSortBy === "name_asc") return a.full_name.localeCompare(b.full_name)
+      if (sectionSortBy === "name_desc") return b.full_name.localeCompare(a.full_name)
+
       const infoA = assessmentLookupByStudent.get(a.id)
       const infoB = assessmentLookupByStudent.get(b.id)
 
@@ -321,7 +340,7 @@ export default function ReportsTab({ schoolYearFilter }: Props) {
       }
       return a.full_name.localeCompare(b.full_name)
     })
-  }, [sectionBaseStudents, sectionSearch, sectionTrackFilter, assessmentLookupByStudent])
+  }, [sectionBaseStudents, sectionSearch, sectionTrackFilter, sectionSortBy, assessmentLookupByStudent])
 
   const selected = courseSummaries.find(c => c.id === selectedCourse)
   const courseRoster = useMemo(
@@ -448,6 +467,7 @@ export default function ReportsTab({ schoolYearFilter }: Props) {
   const viewCourseStudents = (courseId: string) => {
     setSelectedCourse(courseId)
     setSearchQuery("")
+    setRosterPage(1)
   }
 
   const busy = loading
@@ -528,7 +548,7 @@ export default function ReportsTab({ schoolYearFilter }: Props) {
           <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
             <select
               value={sectionGroupFilter}
-              onChange={e => setSectionGroupFilter(e.target.value)}
+              onChange={e => { setSectionGroupFilter(e.target.value); setSectionPage(1) }}
               style={{ ...selectStyle, flex: "1 1 220px" }}
               aria-label="Filter by section or student type"
             >
@@ -547,7 +567,7 @@ export default function ReportsTab({ schoolYearFilter }: Props) {
 
             <select
               value={sectionTrackFilter}
-              onChange={e => setSectionTrackFilter(e.target.value)}
+              onChange={e => { setSectionTrackFilter(e.target.value); setSectionPage(1) }}
               style={{ ...selectStyle, flex: "1 1 220px" }}
               aria-label="Filter by track or course"
             >
@@ -557,12 +577,25 @@ export default function ReportsTab({ schoolYearFilter }: Props) {
               ))}
             </select>
 
+            <select
+              value={sectionSortBy}
+              onChange={e => { setSectionSortBy(e.target.value as typeof sectionSortBy); setSectionPage(1) }}
+              style={{ ...selectStyle, flex: "0 1 190px" }}
+              aria-label="Sort students by section or score"
+            >
+              <option value="score_desc">Sort: Highest score</option>
+              <option value="section_asc">Sort: Section A-Z</option>
+              <option value="section_desc">Sort: Section Z-A</option>
+              <option value="name_asc">Sort: Name A-Z</option>
+              <option value="name_desc">Sort: Name Z-A</option>
+            </select>
+
             <div style={{ position: "relative", flex: "1 1 240px" }}>
               <Search size={16} style={{ position: "absolute", left: "12px", top: "50%", transform: "translateY(-50%)", color: "#9ca3af" }} />
               <input
                 placeholder="Search by name or LRN..."
                 value={sectionSearch}
-                onChange={e => setSectionSearch(e.target.value)}
+                onChange={e => { setSectionSearch(e.target.value); setSectionPage(1) }}
                 style={{ ...selectStyle, cursor: "text", paddingLeft: "36px" }}
               />
             </div>
@@ -647,6 +680,7 @@ export default function ReportsTab({ schoolYearFilter }: Props) {
               No students found for this section filter.
             </p>
           ) : (
+            <>
             <div className="table-responsive" style={{ marginBottom: 0 }}>
               <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "14px", minWidth: "720px" }}>
                 <thead>
@@ -660,7 +694,7 @@ export default function ReportsTab({ schoolYearFilter }: Props) {
                   </tr>
                 </thead>
                 <tbody>
-                  {sectionTableRows.map((s, i) => {
+                  {paginateItems(sectionTableRows, sectionPage, sectionPageSize).map((s, i) => {
                     const info = assessmentLookupByStudent.get(s.id)
                     const trackRec = sectionTrackFilter !== "all" ? info?.byCourse[sectionTrackFilter] : undefined
                     const isTopForSelectedTrack =
@@ -769,6 +803,15 @@ export default function ReportsTab({ schoolYearFilter }: Props) {
                 </tbody>
               </table>
             </div>
+            <Pagination
+              currentPage={sectionPage}
+              totalItems={sectionTableRows.length}
+              pageSize={sectionPageSize}
+              onPageChange={setSectionPage}
+              onPageSizeChange={size => { setSectionPageSize(size); setSectionPage(1) }}
+              itemLabel="students"
+            />
+            </>
           )}
         </div>
 
@@ -961,6 +1004,7 @@ export default function ReportsTab({ schoolYearFilter }: Props) {
         ) : courseSummaries.length === 0 ? (
           <p style={{ textAlign: "center", color: "#9ca3af", padding: "28px 0" }}>No courses found.</p>
         ) : (
+          <>
           <div style={{ overflowX: "auto" }}>
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "14px", minWidth: "680px" }}>
               <thead>
@@ -971,7 +1015,7 @@ export default function ReportsTab({ schoolYearFilter }: Props) {
                 </tr>
               </thead>
               <tbody>
-                {courseSummaries.map((course, i) => {
+                {paginateItems(courseSummaries, courseSummaryPage, courseSummaryPageSize).map((course, i) => {
                   const isSelected = course.id === selectedCourse
                   const isFull = course.available === 0
                   return (
@@ -1020,6 +1064,16 @@ export default function ReportsTab({ schoolYearFilter }: Props) {
               </tbody>
             </table>
           </div>
+          <Pagination
+            currentPage={courseSummaryPage}
+            totalItems={courseSummaries.length}
+            pageSize={courseSummaryPageSize}
+            onPageChange={setCourseSummaryPage}
+            onPageSizeChange={size => { setCourseSummaryPageSize(size); setCourseSummaryPage(1) }}
+            pageSizeOptions={[5, 10, 20]}
+            itemLabel="courses"
+          />
+          </>
         )}
       </div>
 
@@ -1059,7 +1113,7 @@ export default function ReportsTab({ schoolYearFilter }: Props) {
             <input
               placeholder="Search by name or LRN..."
               value={searchQuery}
-              onChange={e => setSearchQuery(e.target.value)}
+              onChange={e => { setSearchQuery(e.target.value); setRosterPage(1) }}
               style={{ ...selectStyle, paddingLeft: "36px" }}
             />
           </div>
@@ -1084,6 +1138,7 @@ export default function ReportsTab({ schoolYearFilter }: Props) {
                 : "No students match your search."}
             </p>
           ) : (
+            <>
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "14px" }}>
               <thead>
                 <tr style={{ borderBottom: "2px solid #e5e7eb" }}>
@@ -1093,7 +1148,7 @@ export default function ReportsTab({ schoolYearFilter }: Props) {
                 </tr>
               </thead>
               <tbody>
-                {filteredRoster.map((r, i) => (
+                {paginateItems(filteredRoster, rosterPage, rosterPageSize).map((r, i) => (
                   <tr
                     key={r.id}
                     style={{ borderBottom: "1px solid #f3f4f6", backgroundColor: i % 2 === 0 ? "white" : "#f9fafb" }}
@@ -1106,6 +1161,15 @@ export default function ReportsTab({ schoolYearFilter }: Props) {
                 ))}
               </tbody>
             </table>
+            <Pagination
+              currentPage={rosterPage}
+              totalItems={filteredRoster.length}
+              pageSize={rosterPageSize}
+              onPageChange={setRosterPage}
+              onPageSizeChange={size => { setRosterPageSize(size); setRosterPage(1) }}
+              itemLabel="students"
+            />
+            </>
           )}
         </div>
         </div>

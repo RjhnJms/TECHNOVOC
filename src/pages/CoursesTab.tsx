@@ -5,6 +5,8 @@ import { CourseIcon } from "../utils/courseIcons"
 import { SkeletonTableRows } from "../components/Skeleton"
 import CourseQuestionsModal from "./CourseQuestionsModal"
 import ConfirmDialog from "../components/ConfirmDialog"
+import Pagination from "../components/Pagination"
+import { paginateItems } from "../utils/pagination"
 import {
   QUESTION_POOL_SIZE_PER_TRACK,
   QUESTIONS_DRAWN_PER_TRACK,
@@ -26,6 +28,8 @@ export default function CoursesTab() {
   const [courses, setCourses] = useState<CourseRow[]>([])
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState("")
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(10)
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [questionsCourse, setQuestionsCourse] = useState<Course | null>(null)
   const [courseToDelete, setCourseToDelete] = useState<CourseRow | null>(null)
@@ -167,7 +171,7 @@ export default function CoursesTab() {
         <input
           placeholder="Search courses..."
           value={search}
-          onChange={e => setSearch(e.target.value)}
+          onChange={e => { setSearch(e.target.value); setPage(1) }}
           style={{ width: "100%", padding: "10px 14px", borderRadius: "8px", border: "1px solid #e5e7eb", fontSize: "14px", outline: "none", boxSizing: "border-box" }}
         />
       </div>
@@ -193,79 +197,92 @@ export default function CoursesTab() {
             {courses.length === 0 ? "No courses yet. Click Add Course to create one." : "No courses match your search."}
           </p>
         ) : (
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "14px" }}>
-            <thead>
-              <tr style={{ borderBottom: "2px solid #e5e7eb", backgroundColor: "#f9fafb" }}>
-                {["Course", "Question bank", "Exam draw", "Bank status", "Capacity", "Actions"].map(h => (
-                  <th key={h} style={{ textAlign: "left", padding: "12px 16px", color: "#6b7280", fontWeight: "600" }}>{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((course, i) => (
-                <tr key={course.id} style={{ borderBottom: "1px solid #f3f4f6", backgroundColor: i % 2 === 0 ? "white" : "#fafafa" }}>
-                  <td style={{ padding: "14px 16px", fontWeight: "600" }}>
-                    <span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
-                      <CourseIcon courseName={course.course_name} size={16} circleSize={32} />
-                      {course.course_name}
-                    </span>
-                  </td>
-                  <td style={{ padding: "14px 16px", color: "#374151", fontWeight: "600" }}>
-                    {course.questionCount}
-                    <span style={{ color: "#9ca3af", fontWeight: "400", fontSize: "12px" }}>
-                      {" "}/ {QUESTION_POOL_SIZE_PER_TRACK}
-                    </span>
-                  </td>
-                  <td style={{ padding: "14px 16px", color: "#6b7280" }}>
-                    {QUESTIONS_DRAWN_PER_TRACK} random / student
-                  </td>
-                  <td style={{ padding: "14px 16px" }}>
-                    <span style={{
-                      backgroundColor: isBankReady(course.questionCount) ? "#dcfce7" : "#fef2f2",
-                      color: isBankReady(course.questionCount) ? "#16a34a" : "#dc2626",
-                      padding: "3px 10px",
-                      borderRadius: "20px",
-                      fontSize: "12px",
-                      fontWeight: "600",
-                    }}>
-                      {isBankReady(course.questionCount) ? "Pool ready" : "Needs questions"}
-                    </span>
-                  </td>
-                  <td style={{ padding: "14px 16px", color: "#6b7280" }}>{course.capacity}</td>
-                  <td style={{ padding: "14px 16px" }}>
-                    <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-                      <button
-                        onClick={() => setQuestionsCourse(course)}
-                        style={{ padding: "6px 14px", backgroundColor: "#eff6ff", color: "#2563eb", border: "none", borderRadius: "6px", cursor: "pointer", fontSize: "13px", fontWeight: "600" }}
-                      >
-                        <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                          <HelpCircle size={14} />
-                          Questions
-                        </span>
-                      </button>
-                      <button
-                         onClick={() => handleDeleteClick(course)}
-                         disabled={deletingId === course.id}
-                        style={{
-                          padding: "6px 14px",
-                          backgroundColor: deletingId === course.id ? "#f3f4f6" : "#fef2f2",
-                          color: deletingId === course.id ? "#9ca3af" : "#dc2626",
-                          border: "none", borderRadius: "6px",
-                          cursor: deletingId === course.id ? "not-allowed" : "pointer",
-                          fontSize: "13px", fontWeight: "600",
-                        }}
-                      >
-                        <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                          <Trash2 size={14} />
-                          {deletingId === course.id ? "Deleting..." : "Delete"}
-                        </span>
-                      </button>
-                    </div>
-                  </td>
+          <div style={{ overflowX: "auto" }}>
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "14px" }}>
+              <thead>
+                <tr style={{ borderBottom: "2px solid #e5e7eb", backgroundColor: "#f9fafb" }}>
+                  {["Course", "Question bank", "Exam draw", "Bank status", "Capacity", "Actions"].map(h => (
+                    <th key={h} style={{ textAlign: "left", padding: "12px 16px", color: "#6b7280", fontWeight: "600" }}>{h}</th>
+                  ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {paginateItems(filtered, page, pageSize).map((course, i) => (
+                  <tr key={course.id} style={{ borderBottom: "1px solid #f3f4f6", backgroundColor: i % 2 === 0 ? "white" : "#fafafa" }}>
+                    <td style={{ padding: "14px 16px", fontWeight: "600" }}>
+                      <span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
+                        <CourseIcon courseName={course.course_name} size={16} circleSize={32} />
+                        {course.course_name}
+                      </span>
+                    </td>
+                    <td style={{ padding: "14px 16px", color: "#374151", fontWeight: "600" }}>
+                      {course.questionCount}
+                      <span style={{ color: "#9ca3af", fontWeight: "400", fontSize: "12px" }}>
+                        {" "}/ {QUESTION_POOL_SIZE_PER_TRACK}
+                      </span>
+                    </td>
+                    <td style={{ padding: "14px 16px", color: "#6b7280" }}>
+                      {QUESTIONS_DRAWN_PER_TRACK} random / student
+                    </td>
+                    <td style={{ padding: "14px 16px" }}>
+                      <span style={{
+                        backgroundColor: isBankReady(course.questionCount) ? "#dcfce7" : "#fef2f2",
+                        color: isBankReady(course.questionCount) ? "#16a34a" : "#dc2626",
+                        padding: "3px 10px",
+                        borderRadius: "20px",
+                        fontSize: "12px",
+                        fontWeight: "600",
+                      }}>
+                        {isBankReady(course.questionCount) ? "Pool ready" : "Needs questions"}
+                      </span>
+                    </td>
+                    <td style={{ padding: "14px 16px", color: "#6b7280" }}>{course.capacity}</td>
+                    <td style={{ padding: "14px 16px" }}>
+                      <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                        <button
+                          onClick={() => setQuestionsCourse(course)}
+                          style={{ padding: "6px 14px", backgroundColor: "#eff6ff", color: "#2563eb", border: "none", borderRadius: "6px", cursor: "pointer", fontSize: "13px", fontWeight: "600" }}
+                        >
+                          <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                            <HelpCircle size={14} />
+                            Questions
+                          </span>
+                        </button>
+                        <button
+                           onClick={() => handleDeleteClick(course)}
+                           disabled={deletingId === course.id}
+                          style={{
+                            padding: "6px 14px",
+                            backgroundColor: deletingId === course.id ? "#f3f4f6" : "#fef2f2",
+                            color: deletingId === course.id ? "#9ca3af" : "#dc2626",
+                            border: "none", borderRadius: "6px",
+                            cursor: deletingId === course.id ? "not-allowed" : "pointer",
+                            fontSize: "13px", fontWeight: "600",
+                          }}
+                        >
+                          <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                            <Trash2 size={14} />
+                            {deletingId === course.id ? "Deleting..." : "Delete"}
+                          </span>
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div style={{ padding: "0 16px 14px" }}>
+              <Pagination
+                currentPage={page}
+                totalItems={filtered.length}
+                pageSize={pageSize}
+                onPageChange={setPage}
+                onPageSizeChange={size => { setPageSize(size); setPage(1) }}
+                pageSizeOptions={[5, 10, 20]}
+                itemLabel="courses"
+              />
+            </div>
+          </div>
         )}
       </div>
 

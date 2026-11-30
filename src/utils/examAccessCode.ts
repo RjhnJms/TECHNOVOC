@@ -9,6 +9,7 @@ export interface ExamAccessCodeRow {
   id: string
   code: string
   max_uses: number
+  section: string | null
   created_at: string
   redemption_count?: number
 }
@@ -21,8 +22,11 @@ export interface LabCodeUsageRow {
   student_name: string
   lrn: string
   school_year: string
+  student_section: string | null
+  student_type: string | null
   code: string
   code_id: string
+  code_section: string | null
   used_at: string
   /** Active = redeemed code and assessment not yet submitted. */
   status: LabCodeUsageStatus
@@ -34,6 +38,83 @@ function randomCode(): string {
     out += CHARSET[Math.floor(Math.random() * CHARSET.length)]
   }
   return out
+}
+
+function isMissingSectionColumnError(error: { code?: string; message?: string } | null): boolean {
+  if (!error) return false
+  const msg = (error.message || "").toLowerCase()
+  return (
+    error.code === "42703" ||
+    error.code === "PGRST204" ||
+    (msg.includes("section") && (msg.includes("column") || msg.includes("schema cache")))
+  )
+}
+
+export function compareSections(
+  a: string | null | undefined,
+  b: string | null | undefined,
+  direction: "asc" | "desc" = "asc"
+): number {
+  const normA = a?.trim() || ""
+  const normB = b?.trim() || ""
+  if (!normA && !normB) return 0
+  if (!normA) return 1
+  if (!normB) return -1
+  return direction === "asc" ? normA.localeCompare(normB) : normB.localeCompare(normA)
+}
+
+export function getStudentSectionGroup(student: {
+  section?: string | null
+  student_type?: string | null
+} | null): string | null {
+  const sec = student?.section?.trim()
+  if (sec) return sec
+  const type = student?.student_type?.trim()
+  if (type && type !== "Regular") return type
+  return null
+}
+
+function checkStudentMatchesCodeSection(
+  codeSection: string | null | undefined,
+  student: { section?: string | null; student_type?: string | null } | null
+): { ok: true } | { ok: false; message: string } {
+  const target = codeSection?.trim()
+  if (!target) return { ok: true }
+
+  const targetLower = target.toLowerCase()
+  const studentSection = student?.section?.trim() || ""
+  const studentType = student?.student_type?.trim() || ""
+
+  if (targetLower === "transferee" || targetLower === "balik skwela") {
+    if (studentType.toLowerCase() === targetLower) return { ok: true }
+    return {
+      ok: false,
+      message: `This batch code is only for ${target} students.`,
+    }
+  }
+
+  if (studentSection.toLowerCase() === targetLower) {
+    return { ok: true }
+  }
+
+  if (studentSection) {
+    return {
+      ok: false,
+      message: `This batch code is for section ${target}. Your registered section is ${studentSection}.`,
+    }
+  }
+
+  if (studentType && studentType !== "Regular") {
+    return {
+      ok: false,
+      message: `This batch code is for section ${target} only. Ask your teacher for a ${studentType} or general batch code.`,
+    }
+  }
+
+  return {
+    ok: false,
+    message: `This batch code is for section ${target} only.`,
+  }
 }
 
 export async function isLabAccessCodeRequired(): Promise<boolean> {
@@ -63,25 +144,49 @@ export async function setLabAccessCodeRequired(required: boolean): Promise<strin
 }
 
 export async function fetchLabCodeUsage(): Promise<LabCodeUsageRow[]> {
-  const { data: redemptions, error } = await supabase
+  let redemptions: Record<string, unknown>[] | null = null
+
+  const primary = await supabase
     .from("exam_access_code_redemptions")
     .select(`
       id,
       used_at,
       student_id,
       code_id,
-      students ( full_name, lrn, school_year ),
-      exam_access_codes ( code )
+      students ( full_name, lrn, school_year, section, student_type ),
+      exam_access_codes ( code, section )
     `)
     .order("used_at", { ascending: false })
 
-  if (error) {
-    console.warn("Could not load lab code usage:", error.message)
-    return []
+  if (primary.error) {
+    if (isMissingSectionColumnError(primary.error)) {
+      const fallback = await supabase
+        .from("exam_access_code_redemptions")
+        .select(`
+          id,
+          used_at,
+          student_id,
+          code_id,
+          students ( full_name, lrn, school_year, section, student_type ),
+          exam_access_codes ( code )
+        `)
+        .order("used_at", { ascending: false })
+      if (fallback.error) {
+        console.warn("Could not load lab code usage:", fallback.error.message)
+        return []
+      }
+      redemptions = (fallback.data ?? []) as unknown as Record<string, unknown>[]
+    } else {
+      console.warn("Could not load lab code usage:", primary.error.message)
+      return []
+    }
+  } else {
+    redemptions = (primary.data ?? []) as unknown as Record<string, unknown>[]
   }
-  if (!redemptions?.length) return []
 
-  const studentIds = [...new Set(redemptions.map(r => r.student_id))]
+  if (!redemptions.length) return []
+
+  const studentIds = [...new Set(redemptions.map(r => r.student_id as string))]
   const { data: assessments } = await supabase
     .from("assessments")
     .select("student_id")
@@ -90,8 +195,14 @@ export async function fetchLabCodeUsage(): Promise<LabCodeUsageRow[]> {
   const assessedStudentIds = new Set((assessments || []).map(a => a.student_id))
 
   return redemptions.map(row => {
-    const student = row.students as { full_name?: string; lrn?: string; school_year?: string } | null
-    const codeRow = row.exam_access_codes as { code?: string } | null
+    const student = row.students as {
+      full_name?: string
+      lrn?: string
+      school_year?: string
+      section?: string | null
+      student_type?: string | null
+    } | null
+    const codeRow = row.exam_access_codes as { code?: string; section?: string | null } | null
     const studentId = row.student_id as string
 
     return {
@@ -100,23 +211,47 @@ export async function fetchLabCodeUsage(): Promise<LabCodeUsageRow[]> {
       student_name: student?.full_name ?? "Unknown",
       lrn: student?.lrn ?? "—",
       school_year: student?.school_year ?? "—",
+      student_section: student?.section ?? null,
+      student_type: student?.student_type ?? null,
       code: codeRow?.code ?? "—",
       code_id: row.code_id as string,
+      code_section: codeRow?.section ?? null,
       used_at: row.used_at as string,
       status: assessedStudentIds.has(studentId) ? "completed" : "active",
     }
   })
 }
 
-export async function fetchExamAccessCodes(): Promise<ExamAccessCodeRow[]> {
-  const { data: codes, error } = await supabase
+export async function fetchExamAccessCodes(): Promise<{
+  codes: ExamAccessCodeRow[]
+  sectionSchemaMissing: boolean
+}> {
+  let codes: { id: string; code: string; max_uses: number; section?: string | null; created_at: string }[] = []
+  let sectionSchemaMissing = false
+
+  const primary = await supabase
     .from("exam_access_codes")
-    .select("id, code, max_uses, created_at")
+    .select("id, code, max_uses, section, created_at")
     .order("created_at", { ascending: false })
 
-  if (error) {
-    console.warn("Could not load exam access codes:", error.message)
-    return []
+  if (primary.error) {
+    if (isMissingSectionColumnError(primary.error)) {
+      sectionSchemaMissing = true
+      const fallback = await supabase
+        .from("exam_access_codes")
+        .select("id, code, max_uses, created_at")
+        .order("created_at", { ascending: false })
+      if (fallback.error) {
+        console.warn("Could not load exam access codes:", fallback.error.message)
+        return { codes: [], sectionSchemaMissing }
+      }
+      codes = fallback.data ?? []
+    } else {
+      console.warn("Could not load exam access codes:", primary.error.message)
+      return { codes: [], sectionSchemaMissing: false }
+    }
+  } else {
+    codes = primary.data ?? []
   }
 
   const { data: redemptions } = await supabase
@@ -128,25 +263,42 @@ export async function fetchExamAccessCodes(): Promise<ExamAccessCodeRow[]> {
     countByCode.set(r.code_id, (countByCode.get(r.code_id) || 0) + 1)
   }
 
-  return (codes || []).map(row => ({
-    ...row,
-    redemption_count: countByCode.get(row.id) || 0,
-  }))
+  return {
+    codes: codes.map(row => ({
+      id: row.id,
+      code: row.code,
+      max_uses: row.max_uses,
+      section: row.section ?? null,
+      created_at: row.created_at,
+      redemption_count: countByCode.get(row.id) || 0,
+    })),
+    sectionSchemaMissing,
+  }
 }
 
 export async function generateBatchCode(
-  maxUses: number = DEFAULT_BATCH_SIZE
-): Promise<{ code: string } | { error: string }> {
+  maxUses: number = DEFAULT_BATCH_SIZE,
+  section: string | null = null
+): Promise<{ code: string; section: string | null } | { error: string }> {
   const size = Math.max(1, Math.min(100, Math.floor(maxUses)))
+  const normalizedSection = section?.trim() ? section.trim() : null
 
   for (let attempt = 0; attempt < 8; attempt++) {
     const code = randomCode()
-    const { error } = await supabase.from("exam_access_codes").insert({
-      code,
-      max_uses: size,
-    })
+    const payload = normalizedSection
+      ? { code, max_uses: size, section: normalizedSection }
+      : { code, max_uses: size }
 
-    if (!error) return { code }
+    const { error } = await supabase.from("exam_access_codes").insert(payload)
+
+    if (!error) return { code, section: normalizedSection }
+
+    if (isMissingSectionColumnError(error)) {
+      return {
+        error:
+          "Run supabase/exam_access_codes_section_migration.sql in your Supabase SQL editor to enable per-section batch codes.",
+      }
+    }
 
     if (error.code === "23505" && error.message.includes("exam_access_codes_code")) {
       continue
@@ -173,16 +325,57 @@ export async function studentHasUnusedBatchSlot(studentId: string): Promise<bool
 
 const verifiedStorageKey = (studentId: string) => `lab_code_verified_${studentId}`
 
-export function isLabCodeVerifiedLocally(studentId: string): boolean {
-  return sessionStorage.getItem(verifiedStorageKey(studentId)) === "1"
+export function getVerifiedLabCodeLocally(studentId: string): string {
+  const saved = sessionStorage.getItem(verifiedStorageKey(studentId))
+  if (!saved || saved === "1") return ""
+  return saved
 }
 
-export function setLabCodeVerifiedLocally(studentId: string): void {
-  sessionStorage.setItem(verifiedStorageKey(studentId), "1")
+export function isLabCodeVerifiedLocally(studentId: string): boolean {
+  return !!sessionStorage.getItem(verifiedStorageKey(studentId))
+}
+
+export function setLabCodeVerifiedLocally(studentId: string, code?: string): void {
+  const trimmed = code?.trim().toUpperCase()
+  sessionStorage.setItem(verifiedStorageKey(studentId), trimmed || "1")
 }
 
 export function clearLabCodeVerifiedLocally(studentId: string): void {
   sessionStorage.removeItem(verifiedStorageKey(studentId))
+}
+
+async function fetchCodeRowByCode(
+  code: string
+): Promise<{ row: { id: string; max_uses: number; section: string | null } | null; error: string | null }> {
+  const primary = await supabase
+    .from("exam_access_codes")
+    .select("id, max_uses, section")
+    .eq("code", code)
+    .maybeSingle()
+
+  if (!primary.error) {
+    return {
+      row: primary.data
+        ? { id: primary.data.id, max_uses: primary.data.max_uses, section: primary.data.section ?? null }
+        : null,
+      error: null,
+    }
+  }
+
+  if (isMissingSectionColumnError(primary.error)) {
+    const fallback = await supabase
+      .from("exam_access_codes")
+      .select("id, max_uses")
+      .eq("code", code)
+      .maybeSingle()
+    if (fallback.error) return { row: null, error: fallback.error.message }
+    return {
+      row: fallback.data ? { id: fallback.data.id, max_uses: fallback.data.max_uses, section: null } : null,
+      error: null,
+    }
+  }
+
+  return { row: null, error: primary.error.message }
 }
 
 export async function validateLabCodeForStudent(
@@ -194,17 +387,41 @@ export async function validateLabCodeForStudent(
     return { ok: false, message: "Please enter your laboratory access code." }
   }
 
-  const { data: codeRow, error } = await supabase
-    .from("exam_access_codes")
-    .select("id, max_uses")
-    .eq("code", code)
-    .maybeSingle()
+  const { row: codeRow, error } = await fetchCodeRowByCode(code)
 
   if (error) {
     return { ok: false, message: "Could not verify the code. Please try again." }
   }
   if (!codeRow) {
-    return { ok: false, message: "Invalid access code. Ask your teacher for the batch code issued in the laboratory." }
+    return { ok: false, message: "Invalid access code. Ask your teacher for the batch code issued for your section." }
+  }
+
+  if (codeRow.section) {
+    const { data: studentRow, error: studentError } = await supabase
+      .from("students")
+      .select("section, student_type")
+      .eq("id", studentId)
+      .maybeSingle()
+
+    if (studentError) {
+      return { ok: false, message: "Could not verify your section for this code. Please try again." }
+    }
+
+    const sectionCheck = checkStudentMatchesCodeSection(codeRow.section, studentRow)
+    if (!sectionCheck.ok) {
+      return sectionCheck
+    }
+  }
+
+  const { data: existing } = await supabase
+    .from("exam_access_code_redemptions")
+    .select("id")
+    .eq("code_id", codeRow.id)
+    .eq("student_id", studentId)
+    .maybeSingle()
+
+  if (existing) {
+    return { ok: true }
   }
 
   const { count: useCount, error: countError } = await supabase
@@ -220,17 +437,6 @@ export async function validateLabCodeForStudent(
     return { ok: false, message: "This batch code has reached its student limit. Ask your teacher for a new code." }
   }
 
-  const { data: existing } = await supabase
-    .from("exam_access_code_redemptions")
-    .select("id")
-    .eq("code_id", codeRow.id)
-    .eq("student_id", studentId)
-    .maybeSingle()
-
-  if (existing) {
-    return { ok: true }
-  }
-
   return { ok: true }
 }
 
@@ -242,11 +448,7 @@ export async function redeemLabCodeForStudent(
   const check = await validateLabCodeForStudent(studentId, code)
   if (!check.ok) return check
 
-  const { data: codeRow } = await supabase
-    .from("exam_access_codes")
-    .select("id, max_uses")
-    .eq("code", code)
-    .maybeSingle()
+  const { row: codeRow } = await fetchCodeRowByCode(code)
 
   if (!codeRow) {
     return { ok: false, message: "Invalid access code." }

@@ -8,6 +8,8 @@ import AssessmentCompleteModal from "../components/AssessmentCompleteModal"
 import { selectExamQuestions, countExamQuestions, shuffleRandom } from "../utils/examQuestions"
 import { isPassingScore } from "../utils/trackRanking"
 import {
+  clearLabCodeVerifiedLocally,
+  getVerifiedLabCodeLocally,
   isLabAccessCodeRequired,
   isLabCodeVerifiedLocally,
   redeemLabCodeForStudent,
@@ -99,10 +101,12 @@ export default function StudentDashboard({ studentId, studentName, onLogout }: P
   const [loading, setLoading] = useState(true)
   const [alreadyTaken, setAlreadyTaken] = useState(false)
   const [requireLabCode, setRequireLabCode] = useState(false)
-  const [labCode, setLabCode] = useState("")
-  const [labCodeVerified, setLabCodeVerified] = useState(() => isLabCodeVerifiedLocally(studentId))
+  const [labCode, setLabCode] = useState(() => getVerifiedLabCodeLocally(studentId))
+  const [labCodeVerified, setLabCodeVerified] = useState(() => isLabCodeVerifiedLocally(studentId) && !!getVerifiedLabCodeLocally(studentId))
   const [labCodeError, setLabCodeError] = useState<string | null>(null)
   const [verifyingLabCode, setVerifyingLabCode] = useState(false)
+  const [studentSection, setStudentSection] = useState<string | null>(null)
+  const [studentType, setStudentType] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [showCompleteModal, setShowCompleteModal] = useState(false)
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false)
@@ -131,13 +135,17 @@ export default function StudentDashboard({ studentId, studentName, onLogout }: P
       try {
         const { data: studentRow, error: studentError } = await supabase
           .from("students")
-          .select("id")
+          .select("id, section, student_type")
           .eq("id", studentId)
           .maybeSingle()
         if (!studentError && !studentRow) {
           alert(STUDENT_RECORD_MISSING_MESSAGE)
           onLogout()
           return
+        }
+        if (studentRow) {
+          setStudentSection(studentRow.section ?? null)
+          setStudentType(studentRow.student_type ?? null)
         }
 
         const { data: takenData } = await supabase
@@ -157,8 +165,22 @@ export default function StudentDashboard({ studentId, studentName, onLogout }: P
         setRequireLabCode(labRequired)
         if (!labRequired) {
           setLabCodeVerified(true)
-        } else if (!isLabCodeVerifiedLocally(studentId)) {
-          setLabCodeVerified(false)
+        } else {
+          const savedCode = getVerifiedLabCodeLocally(studentId)
+          if (savedCode) {
+            const recheck = await validateLabCodeForStudent(studentId, savedCode)
+            if (recheck.ok) {
+              setLabCode(savedCode)
+              setLabCodeVerified(true)
+            } else {
+              clearLabCodeVerifiedLocally(studentId)
+              setLabCode("")
+              setLabCodeVerified(false)
+            }
+          } else {
+            clearLabCodeVerifiedLocally(studentId)
+            setLabCodeVerified(false)
+          }
         }
 
         const [{ data: qData, error }, { data: courseData }] = await Promise.all([
@@ -286,7 +308,7 @@ export default function StudentDashboard({ studentId, studentName, onLogout }: P
       return
     }
     setLabCodeVerified(true)
-    setLabCodeVerifiedLocally(studentId)
+    setLabCodeVerifiedLocally(studentId, labCode)
   }
 
   const startAssessment = async () => {
@@ -511,6 +533,8 @@ export default function StudentDashboard({ studentId, studentName, onLogout }: P
           labCodeVerified={labCodeVerified}
           labCodeError={labCodeError}
           verifyingLabCode={verifyingLabCode}
+          studentSection={studentSection}
+          studentType={studentType}
         />
       )}
 

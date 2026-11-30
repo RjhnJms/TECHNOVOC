@@ -6,6 +6,8 @@ import { fetchEnrolledCountsForSchoolYear } from "../utils/placement"
 import { isPassingScore, QUESTIONS_PER_TRACK } from "../utils/trackRanking"
 import { CourseIcon } from "../utils/courseIcons"
 import { SkeletonStudentDetail } from "../components/Skeleton"
+import Pagination from "../components/Pagination"
+import { paginateItems } from "../utils/pagination"
 
 interface Props {
   student: {
@@ -52,6 +54,8 @@ export default function StudentDetailModal({ student, adminName = "Admin", onClo
   const [courses, setCourses] = useState<Course[]>([])
   const [enrolledCountByCourse, setEnrolledCountByCourse] = useState<Record<string, number>>({})
   const [manualOptionIds, setManualOptionIds] = useState<string[]>([])
+  const [scorePage, setScorePage] = useState(1)
+  const [scorePageSize, setScorePageSize] = useState(10)
   const [loading, setLoading] = useState(true)
 
   const load = async () => {
@@ -427,7 +431,7 @@ export default function StudentDetailModal({ student, adminName = "Admin", onClo
                       </tr>
                     </thead>
                     <tbody>
-                      {assessments.map((a, i) => {
+                      {paginateItems(assessments, scorePage, scorePageSize).map((a, i) => {
                         const total = a.total_items || QUESTIONS_PER_TRACK
                         const passed = isPassingScore(a.score, total)
                         return (
@@ -457,6 +461,15 @@ export default function StudentDetailModal({ student, adminName = "Admin", onClo
                     </tbody>
                   </table>
                 </div>
+                <Pagination
+                  currentPage={scorePage}
+                  totalItems={assessments.length}
+                  pageSize={scorePageSize}
+                  onPageChange={setScorePage}
+                  onPageSizeChange={size => { setScorePageSize(size); setScorePage(1) }}
+                  pageSizeOptions={[5, 10, 20]}
+                  itemLabel="courses"
+                />
               </div>
             )}
           </div>

@@ -3,6 +3,8 @@ import { supabase } from "../supabaseClient"
 import { Loader2, Pencil, Plus, Trash2 } from "lucide-react"
 import EditQuestionModal from "./EditQuestionModal"
 import ConfirmDialog from "../components/ConfirmDialog"
+import Pagination from "../components/Pagination"
+import { paginateItems } from "../utils/pagination"
 import {
   isPoolFull,
   poolSlotsRemaining,
@@ -53,6 +55,8 @@ export default function CourseQuestionsModal({ course, onClose, onChanged }: Pro
   const [newQuestion, setNewQuestion] = useState(emptyQuestion)
   const [editingQuestion, setEditingQuestion] = useState<Question | null>(null)
   const [deletingAll, setDeletingAll] = useState(false)
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(10)
   const [confirmDialog, setConfirmDialog] = useState<{ type: "delete" | "delete-all"; questionId?: number } | null>(null)
 
   const fetchQuestions = async () => {
@@ -286,6 +290,7 @@ export default function CourseQuestionsModal({ course, onClose, onChanged }: Pro
               No questions yet. Click &quot;Add Question&quot; to create one for this course.
             </p>
           ) : (
+            <>
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "14px" }}>
               <thead>
                 <tr style={{ borderBottom: "2px solid #e5e7eb" }}>
@@ -295,7 +300,7 @@ export default function CourseQuestionsModal({ course, onClose, onChanged }: Pro
                 </tr>
               </thead>
               <tbody>
-                {questions.map((q, i) => (
+                {paginateItems(questions, page, pageSize).map((q, i) => (
                   <tr key={q.id} style={{ borderBottom: "1px solid #f3f4f6", backgroundColor: i % 2 === 0 ? "white" : "#f9fafb" }}>
                     <td style={{ padding: "10px 12px", maxWidth: "400px" }}>
                       <p style={{ margin: 0, fontWeight: "500" }}>{q.question_text}</p>
@@ -336,6 +341,16 @@ export default function CourseQuestionsModal({ course, onClose, onChanged }: Pro
                 ))}
               </tbody>
             </table>
+            <Pagination
+              currentPage={page}
+              totalItems={questions.length}
+              pageSize={pageSize}
+              onPageChange={setPage}
+              onPageSizeChange={size => { setPageSize(size); setPage(1) }}
+              pageSizeOptions={[5, 10, 20]}
+              itemLabel="questions"
+            />
+            </>
           )}
         </div>
       </div>

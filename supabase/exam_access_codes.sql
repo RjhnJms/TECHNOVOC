@@ -15,6 +15,7 @@ create table if not exists exam_access_codes (
   id uuid primary key default gen_random_uuid(),
   code text not null unique,
   max_uses int not null default 20 check (max_uses > 0),
+  section text,
   created_at timestamptz default now()
 );
 
@@ -27,6 +28,7 @@ create table if not exists exam_access_code_redemptions (
 );
 
 create index if not exists exam_access_codes_code_idx on exam_access_codes (code);
+create index if not exists exam_access_codes_section_idx on exam_access_codes (section);
 create index if not exists exam_access_code_redemptions_student_idx on exam_access_code_redemptions (student_id);
 
 alter table system_settings enable row level security;

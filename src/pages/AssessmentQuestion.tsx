@@ -23,7 +23,6 @@ interface Props {
   skippedQuestions: Set<number>
   skipsUsed: number
   maxSkips: number
-  assessmentEndTime: number | null
   submitting: boolean
   onAnswer: (questionId: number, answer: string) => void
   onSkip: () => void
@@ -36,21 +35,11 @@ interface Props {
 
 const PAGE_SIZE = 10
 
-function formatTime(ms: number) {
-  const totalSeconds = Math.max(0, Math.floor(ms / 1000))
-  const minutes = Math.floor(totalSeconds / 60)
-  const seconds = totalSeconds % 60
-  return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`
-}
-
 export default function AssessmentQuestion({
   studentName, questions, currentIndex, answers, skippedQuestions,
-  skipsUsed, maxSkips, assessmentEndTime, submitting,
+  skipsUsed, maxSkips, submitting,
   onAnswer, onSkip, onNavigate, onSubmit, onExit
 }: Props) {
-  const [timeRemaining, setTimeRemaining] = useState(() =>
-    assessmentEndTime ? assessmentEndTime - Date.now() : 0
-  )
   const [showSkipConfirm, setShowSkipConfirm] = useState(false)
   const [pendingSkipIndex, setPendingSkipIndex] = useState<number | null>(null)
   const topRef = useRef<HTMLDivElement>(null)
@@ -77,17 +66,8 @@ export default function AssessmentQuestion({
   const totalUnanswered = questions.length - totalAnswered - totalSkipped
 
   const skipsRemaining = maxSkips - skipsUsed
-  const isLowTime = timeRemaining > 0 && timeRemaining <= 5 * 60 * 1000
   const isLastPage = currentPage === totalPages - 1
   const canSubmit = totalAnswered === questions.length
-
-  useEffect(() => {
-    if (!assessmentEndTime) return
-    const updateTimer = () => setTimeRemaining(assessmentEndTime - Date.now())
-    updateTimer()
-    const interval = setInterval(updateTimer, 1000)
-    return () => clearInterval(interval)
-  }, [assessmentEndTime])
 
   useEffect(() => {
     if (totalAnswered === 0 && totalSkipped === 0) return
@@ -144,23 +124,6 @@ export default function AssessmentQuestion({
         </div>
 
         <div className="assessment-header-right">
-          {/* Timer */}
-          {assessmentEndTime && (
-            <div style={{
-              padding: "6px 14px",
-              borderRadius: "8px",
-              backgroundColor: isLowTime ? "#fce8e6" : "#e8f0fe",
-              border: `1.5px solid ${isLowTime ? "#f28b82" : "#aecbfa"}`,
-            }}>
-              <p style={{ margin: 0, fontSize: "10px", color: isLowTime ? "#c5221f" : "#1967d2", fontWeight: "700", letterSpacing: "0.5px", textTransform: "uppercase" }}>
-                Time Left
-              </p>
-              <p style={{ margin: 0, fontSize: "18px", fontWeight: "700", fontFamily: "monospace", color: isLowTime ? "#c5221f" : "#1967d2" }}>
-                {formatTime(timeRemaining)}
-              </p>
-            </div>
-          )}
-
           {/* Skips */}
           <div style={{ padding: "6px 14px", borderRadius: "8px", backgroundColor: "#fef7e0", border: "1.5px solid #fdd663" }}>
             <p style={{ margin: 0, fontSize: "10px", color: "#7a5c00", fontWeight: "700", letterSpacing: "0.5px", textTransform: "uppercase" }}>Skips</p>
